@@ -355,7 +355,8 @@ of the session (section 4). The default is offline.
 start so that pressing Speaking does not wait for a handshake; billing can therefore double.
 
 - One capture (`VOICE_COMMUNICATION`, pinned to the built-in microphone) is shared. Each chunk goes only to the
-  session the Speaking control selects. The idle session receives nothing.
+  session the Speaking control selects. The idle session receives no speech. Gemini closes a session after 120 s
+  without a client message, so `GeminiTranslator` sends one silent chunk whenever it has sent no audio for 30 s.
 - On a switch, the session that was just left gets `SWITCH_TAIL_MS` (800 ms) of silence so the provider closes its open
   turn.
 - When either session ends or fails, the whole session stops and keeps the first error. Stop waits up to 5 s for the

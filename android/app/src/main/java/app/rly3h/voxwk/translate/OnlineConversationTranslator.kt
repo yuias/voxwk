@@ -31,7 +31,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * so pressing Speaking never waits for a handshake. Each captured chunk goes
  * only to the session the Speaking control selects (plus a short silent tail to
  * the one that was just left, so the provider closes its open turn); the idle
- * session receives nothing, which avoids billing and false translations.
+ * session receives no speech, which avoids billing and false translations
+ * ([GeminiTranslator] sends it brief silence so the server does not time it out).
  * Translated audio from both sessions is serialized through [PcmPlayback].
  */
 internal class OnlineConversationTranslator(

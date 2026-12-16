@@ -1,6 +1,7 @@
 package app.rly3h.voxwk.translate
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import app.rly3h.voxwk.audio.AudioInput
@@ -66,6 +67,7 @@ internal class GeminiTranslator(
 
   @Volatile private var webSocket: WebSocket? = null
   @Volatile private var failure: String? = null
+  @Volatile private var lastAudioSentMs = 0L
   // Completes on `setupComplete` (true) or a failed open (false). Capture buffers
   // audio until then so it isn't sent before the session is configured.
   private val ready = CompletableDeferred<Boolean>()
@@ -107,6 +109,7 @@ internal class GeminiTranslator(
         val idleGapMs = settings.onlineIdleGapMs.toLong()
         if (audioOut == null) launch(Dispatchers.IO) { audio.playbackLoop() }
         launch(Dispatchers.IO) { idleWatchdog(sink, idleGapMs) }
+        launch(Dispatchers.IO) { keepAliveLoop() }
 
         finished.await()
         cb.onFinished(failure)
@@ -169,6 +172,7 @@ internal class GeminiTranslator(
     val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
     if (obj.containsKey("setupComplete")) {
       cb.onStatus(EngineStatus.Listening)
+      lastAudioSentMs = SystemClock.elapsedRealtime()
       if (!ready.isCompleted) ready.complete(true)
       return
     }
@@ -208,6 +212,17 @@ internal class GeminiTranslator(
     }
   }
 
+  // The server closes a session that gets no client message for 120 s, and WebSocket pings do not
+  // count. The unselected direction of an online Conversation is fed nothing, so send it a silent
+  // chunk now and then.
+  private suspend fun keepAliveLoop() {
+    while (running.get()) {
+      kotlinx.coroutines.delay(KEEP_ALIVE_POLL_MS)
+      if (!ready.isCompleted || SystemClock.elapsedRealtime() - lastAudioSentMs < KEEP_ALIVE_MS) continue
+      webSocket?.let { sendAudio(it, ByteArray(onlineChunkBytes(SAMPLE_RATE_16K))) }
+    }
+  }
+
   // --- Audio in (16 kHz PCM16, the Live API's native input rate) ---
 
   private fun captureLoop(cb: TranslatorCallbacks) {
@@ -239,6 +254,7 @@ internal class GeminiTranslator(
     // Drop audio rather than build an unbounded send queue on a stalled link.
     if (ws.queueSize() > MAX_WS_QUEUE_BYTES) return
     val b64 = Base64.encodeToString(chunk, Base64.NO_WRAP)
+    lastAudioSentMs = SystemClock.elapsedRealtime()
     ws.send("""{"realtimeInput":{"audio":{"data":"$b64","mimeType":"audio/pcm;rate=16000"}}}""")
   }
 
@@ -254,5 +270,7 @@ internal class GeminiTranslator(
     const val TAG = "GeminiTranslator"
     const val MAX_WS_QUEUE_BYTES = 256 * 1024L
     const val IDLE_POLL_MS = 300L
+    const val KEEP_ALIVE_MS = 30_000L
+    const val KEEP_ALIVE_POLL_MS = 5_000L
   }
 }
