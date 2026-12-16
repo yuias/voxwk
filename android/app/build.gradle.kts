@@ -56,8 +56,8 @@ android {
         // 31: Conversation routing and the Glass HFP route both need setCommunicationDevice.
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         buildConfigField("String", "GIT_HASH", "\"${gitHash()}\"")
 
         // Without this the JNA aar drags libjnidispatch.so in for every ABI it
