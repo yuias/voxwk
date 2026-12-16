@@ -334,7 +334,7 @@ of the session (section 4). The default is offline.
 
 | | OpenAI Realtime | Gemini Live |
 | --- | --- | --- |
-| Model | `gpt-realtime-translate` | `gemini-3.5-live-translate-preview` |
+| Model | `gpt-realtime-translate` | `gemini-4-live-translate` |
 | Auth | Mints a 600 s ephemeral secret with `POST /v1/realtime/translations/client_secrets`, then opens the WebSocket | Opens the WebSocket with the API key as a query parameter |
 | Audio sent | 24 kHz PCM16 | 16 kHz PCM16 |
 | Turn end | The provider's transcript-done event | Sentence-final punctuation in the translation, or the provider's `turnComplete` |

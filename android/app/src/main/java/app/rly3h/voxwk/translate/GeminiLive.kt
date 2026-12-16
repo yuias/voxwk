@@ -16,7 +16,7 @@ object GeminiLive {
   const val WS_URL =
     "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
   const val MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-  const val MODEL = "models/gemini-3.5-live-translate-preview"
+  const val MODEL = "models/gemini-4-live-translate"
 
   /**
    * Opening `setup` frame for a Live Translate session. Pins the translation
