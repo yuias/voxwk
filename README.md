@@ -106,6 +106,21 @@ refuses to install it. A blank value counts as missing. If an install fails with
 the installed app was signed with a different key; uninstall it first with `adb uninstall app.rly3h.voxwk`, which also
 deletes its downloaded models and saved sessions.
 
+### Publishing a release
+
+Pushing a version tag runs `.github/workflows/release.yml`, which builds the APK, signs it and attaches it to a new
+GitHub release. The tag is the `versionName` without a `v`, for example `1.2.3`. `1.2.3-rc.1` publishes a pre-release
+of `versionName` 1.2.3. The workflow fails if the tag and `versionName` do not match.
+
+Signing needs a GitHub environment named `release` with these secrets:
+
+| Secret | Value |
+| --- | --- |
+| `VOXWK_KEYSTORE_BASE64` | The keystore file, Base64-encoded |
+| `VOXWK_KEYSTORE_PASSWORD` | Keystore password |
+| `VOXWK_KEY_ALIAS` | Key alias |
+| `VOXWK_KEY_PASSWORD` | Key password |
+
 ## Usage
 
 1. Open **Settings > Models** and download the models for the current settings. The app loads them in the background
