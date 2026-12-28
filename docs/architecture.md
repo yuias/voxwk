@@ -35,11 +35,10 @@ side only converts and runs inference, which keeps it testable on the host. The 
 | `.cargo/config.toml` | Sets `CMAKE_GENERATOR=Ninja` for the llama.cpp build |
 | `crates/translatecore/` | The Rust core: `lib.rs` (exported API), `mt.rs`, `asr.rs`, `vad.rs`, `opus.rs` (Glass Opus decoder) |
 | `android/` | Gradle root project; `app/` is the app |
-| `android/glass-gm/` | The MemoMind GM codec (frames, sessions, recording stream parser, screenshot decoding), pure JVM; shared with the PoC |
+| `android/glass-gm/` | The MemoMind GM codec (frames, sessions, recording stream parser, screenshot decoding), pure JVM |
 | `android/app/src/main/java/uniffi/translatecore/translatecore.kt` | Generated UniFFI bindings, committed |
 | `tools/gen-bindings.sh` | Regenerates the bindings from the host build of the core |
 | `tools/mt-eval/` | Desktop scoring of the translation models; not part of the app |
-| `poc/` | Throwaway hardware experiments; not part of the app build (the Glass PoC builds `android/glass-gm/` too) |
 
 The app code is under `android/app/src/main/java/app/rly3h/voxwk/`:
 
@@ -445,9 +444,8 @@ Not verified:
 ## 7. MemoMind Glass
 
 The Glass is a pair of glasses with a microphone, a display and a speaker. voxwk talks to it over Bluetooth using the
-MemoMind protocols (GM frames on RFCOMM). The codec is the pure-JVM module `android/glass-gm/`, which the app and the
-Glass PoC both build. The app side is in `glass/` and `audio/`. A session uses the Glass when Settings has "Use Glass" on
-and a device address.
+MemoMind protocols (GM frames on RFCOMM). The codec is the pure-JVM module `android/glass-gm/`. The app side is in
+`glass/` and `audio/`. A session uses the Glass when Settings has "Use Glass" on and a device address.
 
 ### Link
 
@@ -551,7 +549,7 @@ channel (service `01`).
   otherwise never time out. The policy, not measured: 8 s idle timeout, up to 8 resend rounds of at most 64 chunks.
 - **Decoding.** The image is a 4-bit grayscale framebuffer compressed with LZ4, plain or in bands. `Lz4Block` is a
   hand-written block decoder of about 40 lines: it decodes into an array of the known size and rejects any step that
-  would read or write out of range. A library would add native code to a module the PoC also builds, or (the stream
+  would read or write out of range. A library would add native code to a pure-JVM module, or (the stream
   classes in commons-compress) know no output size. The image is cropped to its visible width and encoded as a
   4-bit grayscale PNG by `toPng`, with `Deflater` and `CRC32`, so the 16 levels are kept exactly. `javax.imageio` does
   not exist on Android and `android.graphics.Bitmap` does not exist in `glass-gm`, so the encoder is plain JVM and

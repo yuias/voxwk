@@ -4,8 +4,7 @@ An Android app that translates speech on the device. Its main use is for Japanes
 languages is translated into Japanese offline and spoken aloud. MemoMind Glass can serve as the microphone, and as the display and speaker for translations.
 
 Status: the phone app is buildable and complete. MemoMind Glass is part of the app; it was tested with one phone and
-one Glass, and the limits are listed under [Known limits](#known-limits). `poc/glass-spp/` is a buildable hardware
-test.
+one Glass, and the limits are listed under [Known limits](#known-limits).
 
 ## Features
 
@@ -263,11 +262,10 @@ product documentation. The app shows that notice in Settings.
 
 | Path | Contents |
 | --- | --- |
-| `android/` | Android app (Kotlin, Jetpack Compose, Gradle) and `glass-gm`, the MemoMind Glass codec shared with the PoC |
+| `android/` | Android app (Kotlin, Jetpack Compose, Gradle) and `glass-gm`, the MemoMind Glass codec |
 | `crates/` | Rust workspace members: the on-device speech and translation core |
 | `docs/` | Architecture document: [docs/architecture.md](docs/architecture.md) |
 | `tools/` | Binding generation script and the desktop translation evaluation tool |
-| `poc/` | Throwaway experiments (for example the Glass Bluetooth protocol check); not part of the app build |
 | `third_party/` | External checkouts that are not committed (see below) |
 
 The Rust workspace is defined at the repository root, so `cargo test --workspace` runs the host tests from there.

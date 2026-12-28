@@ -8,14 +8,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/**
- * Receives every byte crossing a link, for raw hex captures. The official App cannot run alongside this client, so
- * its traffic cannot be observed from the side.
- */
-fun interface WireTap {
-    fun onBytes(outgoing: Boolean, bytes: ByteArray)
-}
-
 class GmTimeoutException(message: String) : IOException(message)
 
 /**
@@ -25,9 +17,7 @@ class GmTimeoutException(message: String) : IOException(message)
 class GmSession(
     private val input: InputStream,
     private val output: OutputStream,
-    private val tap: WireTap = WireTap { _, _ -> },
     private val onUnsolicited: (GmMessage) -> Unit = {},
-    private val onSkipped: (GmEvent.Skipped) -> Unit = {},
     private val onClosed: (Throwable?) -> Unit = {},
 ) : AutoCloseable {
     private val parser = GmStreamParser()
@@ -51,9 +41,8 @@ class GmSession(
             while (true) {
                 val n = input.read(buf)
                 if (n < 0) break
-                tap.onBytes(false, buf.copyOf(n))
                 for (ev in parser.feed(buf, n)) when (ev) {
-                    is GmEvent.Skipped -> onSkipped(ev)
+                    is GmEvent.Skipped -> {}
                     is GmEvent.Message -> {
                         val m = ev.message
                         val p = pending[m.event]
@@ -104,7 +93,6 @@ class GmSession(
         // Frames go out back to back; the documented per-fragment wait for a flow-control reply applies to BLE.
         val bytes = Gm.encodeJoined(event, service, command, body)
         synchronized(output) {
-            tap.onBytes(true, bytes)
             output.write(bytes)
             output.flush()
         }
@@ -133,9 +121,7 @@ class GmSession(
 class RecordingSession(
     private val input: InputStream,
     private val output: OutputStream,
-    private val tap: WireTap = WireTap { _, _ -> },
     private val onAudio: (stream: Int, packets: List<ByteArray>) -> Unit,
-    private val onSkipped: (RecEvent.Skipped) -> Unit = {},
     private val onClosed: (Throwable?) -> Unit = {},
 ) : AutoCloseable {
     private val parser = RecordingStreamParser()
@@ -153,14 +139,13 @@ class RecordingSession(
             while (true) {
                 val n = input.read(buf)
                 if (n < 0) break
-                tap.onBytes(false, buf.copyOf(n))
                 for (ev in parser.feed(buf, n)) when (ev) {
                     is RecEvent.Control -> controls.offer(ev)
                     is RecEvent.Audio -> {
                         started = true
                         onAudio(ev.stream, ev.packets)
                     }
-                    is RecEvent.Skipped -> onSkipped(ev)
+                    is RecEvent.Skipped -> {}
                 }
             }
         } catch (t: Throwable) {
@@ -170,7 +155,6 @@ class RecordingSession(
     }
 
     private fun write(bytes: ByteArray) = synchronized(output) {
-        tap.onBytes(true, bytes)
         output.write(bytes)
         output.flush()
     }

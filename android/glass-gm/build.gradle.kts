@@ -7,7 +7,6 @@ kotlin {
 }
 
 dependencies {
-    // Written as a literal coordinate because the PoC build, which includes this module, has its own version catalogue.
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     testImplementation(libs.junit)
     // Test-only LZ4 encoder for the decoder round trip.

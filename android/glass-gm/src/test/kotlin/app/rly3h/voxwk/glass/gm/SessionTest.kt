@@ -100,18 +100,6 @@ class SessionTest {
         assertTrue(p.compact)
     }
 
-    @Test
-    fun wireTapSeesBothDirections() {
-        val link = Link()
-        gmPeer(link) { listOf(status(it, 0)) }
-        val seen = CopyOnWriteArrayList<Pair<Boolean, String>>()
-        GmSession(link.phoneIn, link.toGlasses, tap = { out, b -> seen += out to b.hex() }).use { s ->
-            s.request(Commands.SYSTEM, Commands.HEARTBEAT)
-        }
-        assertEquals("FA 00 00 09 01 01 01 01 06", seen.first { it.first }.second)
-        assertTrue(seen.any { !it.first })
-    }
-
     /** Fake recording peer; [beforeRenegotiateReply] is written ahead of the `52 13` reply of every negotiation after the first. */
     private fun recPeer(
         link: Link,
