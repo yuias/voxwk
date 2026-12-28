@@ -740,6 +740,6 @@ run `tools/gen-bindings.sh` and commit the result.
 - Turning the Glass off during a session ends it, because the input sees the closed link (section 2). This path was
   not tested on a device.
 - A second Bluetooth headset with SCO during a Glass session is treated as the Glass (section 7).
-- The All-around microphone mode was not tested. The Glass's own recording streams (`0x90`, `0x91`) are dropped.
+- The Glass's own recording streams (`0x90`, `0x91`) are dropped.
 - Recovery after Glass playback occasionally takes longer than the 800 ms hold (one in 11), leaving a short window with
   no audio.

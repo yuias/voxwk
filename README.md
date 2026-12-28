@@ -184,7 +184,7 @@ described above.
 
 **Microphone**
 
-- **Front microphone** or **All-around microphone**. Only the front microphone was tested.
+- **Front microphone** or **All-around microphone**. Both were used on a device.
 
 **Screenshots**
 
@@ -208,7 +208,6 @@ described above.
 - Turning the Glass off during a session ends the session. This was not tested on a device.
 - A Glass that stops sending audio ends the session after a few seconds. In online Listen the microphone failure is
   only reported and recording continues until Stop.
-- The All-around microphone was not tested.
 - If a second Bluetooth headset is connected for calls during a Glass session, voxwk treats it as the Glass.
 
 ### Which sessions run offline
