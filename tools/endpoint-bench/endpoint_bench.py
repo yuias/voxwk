@@ -39,7 +39,7 @@ def read_window(path, start, seconds):
 
 
 def run_window(job):
-    audio, model_dir, start, seconds, rule1, rule2, rule3, language, gap = job
+    audio, model_dir, start, seconds, rule1, rule2, rule3, language, gap, punctuation = job
     d = Path(model_dir)
     rec = sherpa_onnx.OnlineRecognizer.from_transducer(
         tokens=str(d / "tokens.txt"),
@@ -85,7 +85,7 @@ def run_window(job):
             for k in range(done, len(tokens)):
                 following = ts[k + 1] if k + 1 < len(ts) else decoded
                 sentence_end = tokens[k].strip() in (".", "?", "!", "。", "？", "！")
-                if following - ts[k] >= gap or (sentence_end and k + 1 < len(tokens)):
+                if following - ts[k] >= gap or (punctuation and sentence_end and k + 1 < len(tokens)):
                     close(now, False, k + 1)
         if rec.is_endpoint(stream):
             ts = rec.timestamps(stream)
@@ -165,6 +165,7 @@ def main():
     p.add_argument("--model", required=True, help="unpacked Nemotron 3.5 streaming model directory")
     p.add_argument("--seconds", type=int, default=180, help="length of each window")
     p.add_argument("--jobs", type=int, default=8)
+    p.add_argument("--no-punctuation", action="store_true", help="with gap, end turns at pauses only")
     p.add_argument("--out", type=Path, default=here / "out")
     a = p.parse_args()
 
@@ -177,7 +178,7 @@ def main():
             rules = [float(v) for v in parts[:3]]
             language = parts[3] if len(parts) > 3 else "auto"
             gap = float(parts[4]) if len(parts) > 4 else None
-            jobs = [(str(a.audio), a.model, s, a.seconds, *rules, language, gap) for s in WINDOW_STARTS]
+            jobs = [(str(a.audio), a.model, s, a.seconds, *rules, language, gap, not a.no_punctuation) for s in WINDOW_STARTS]
             results = list(pool.map(run_window, jobs))
             row = score(results, captions, a.seconds)
             (a.out / f"{config}.json").write_text(json.dumps(results, ensure_ascii=False, indent=1))

@@ -29,7 +29,8 @@ The model is the `asr_stream` archive in `android/app/src/main/assets/models.jso
 ```
 
 A configuration is `rule1,rule2,rule3[,language[,gap]]`, in seconds. `gap` is an experiment the app does not have: it
-also ends a turn after that much silence, or at a finished sentence, but keeps the recognizer's state. One configuration
+also ends a turn after that much silence, or at a finished sentence, but keeps the recognizer's state. With
+`--no-punctuation` it uses the silence only. One configuration
 takes about 45 s on an M4 Pro. The turns are written to `out/<configuration>.json`.
 
 | Column | Meaning |
@@ -49,6 +50,8 @@ takes about 45 s on an M4 Pro. The turns are written to `out/<configuration>.jso
 | `2.4,0.8,20` | 152 | 9 | 4.6 | 14.8 | 33 | 32 | 85.6 |
 | `2.4,1.2,20,auto,0.8` | 307 | 11 | 2.5 | 7.3 | 34 | 29 | 88.6 |
 | `2.4,1.2,20,auto,0.6` | 413 | 8 | 1.8 | 5.3 | 28 | 33 | 88.6 |
+| `2.4,1.2,60,auto,0.8` | 290 | 1 | 2.7 | 7.8 | 35 | 27 | 89.0 |
+| `2.4,1.2,60,auto,0.8` with `--no-punctuation` | 213 | 2 | 3.0 | 10.0 | 32 | 36 | 89.0 |
 
 A lower rule2 ends turns sooner but recognizes fewer words, because every turn end resets the recognizer and the start of
 the next turn suffers. Without any reset `words%` is 90.9.
