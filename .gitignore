@@ -17,6 +17,11 @@ local.properties
 /tools/mt-eval/data/
 /tools/mt-eval/out/
 
+# End-of-turn benchmark: virtualenv, downloaded audio and captions, turns per run
+/tools/endpoint-bench/.venv/
+/tools/endpoint-bench/data/
+/tools/endpoint-bench/out/
+
 # Rust build output and native libraries copied into the app by the Gradle build
 /target/
 /android/app/src/main/jniLibs/
