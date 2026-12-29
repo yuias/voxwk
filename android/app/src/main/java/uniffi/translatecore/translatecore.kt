@@ -930,7 +930,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_translatecore_checksum_func_asr_stream_accept() and 0xFFFF) != 25770) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_translatecore_checksum_func_asr_stream_load() and 0xFFFF) != 23263) {
+    if ((lib.uniffi_translatecore_checksum_func_asr_stream_load() and 0xFFFF) != 20716) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_translatecore_checksum_func_asr_stream_reset() and 0xFFFF) != 31695) {
@@ -1638,14 +1638,17 @@ public object FfiConverterTypeAsrResult: FfiConverterRustBuffer<AsrResult> {
 
 
 /**
- * Partial transcript from the streaming recognizer plus whether sherpa detected
- * an end-of-utterance on this chunk. On `endpoint`, `text` is the finalized
- * transcript for the segment that just ended and the stream has been reset.
+ * Transcript from the streaming recognizer after one chunk. On `endpoint` a turn
+ * ended: `text` is its final transcript and `rest` the start of the next turn, if
+ * any was decoded already. Otherwise `text` is the partial transcript of the open
+ * turn and `rest` is empty.
  */
 data class AsrStreamResult (
     var `text`: kotlin.String
     , 
     var `endpoint`: kotlin.Boolean
+    , 
+    var `rest`: kotlin.String
     
 ){
     
@@ -1664,17 +1667,20 @@ public object FfiConverterTypeAsrStreamResult: FfiConverterRustBuffer<AsrStreamR
         return AsrStreamResult(
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: AsrStreamResult) = (
             FfiConverterString.allocationSize(value.`text`) +
-            FfiConverterBoolean.allocationSize(value.`endpoint`)
+            FfiConverterBoolean.allocationSize(value.`endpoint`) +
+            FfiConverterString.allocationSize(value.`rest`)
     )
 
     override fun write(value: AsrStreamResult, buf: ByteBuffer) {
             FfiConverterString.write(value.`text`, buf)
             FfiConverterBoolean.write(value.`endpoint`, buf)
+            FfiConverterString.write(value.`rest`, buf)
     }
 }
 
@@ -2074,7 +2080,7 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
         /**
          * Loads the streaming (Nemotron 3.5) recognizer under `model_dir` and creates its
          * resident stream. `rule1`/`rule2`/`rule3` are the endpoint rules in seconds
-         * (trailing silence before / after decoded speech, and max utterance length);
+         * (trailing silence before speech, the pause that ends a turn, max utterance length);
          * the recognizer is recreated when they change. `language` is the stream's
          * decoding language (`"auto"` or empty for automatic detection); changing it
          * only updates the live stream. Idempotent for equal arguments.

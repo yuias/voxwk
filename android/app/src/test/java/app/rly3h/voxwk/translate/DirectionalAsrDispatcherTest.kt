@@ -108,6 +108,16 @@ class DirectionalAsrDispatcherTest {
   }
 
   @Test
+  fun textAfterTheTurnEndIsKeptForTheNextTurn() = runTest {
+    val f = Fakes(log)
+    f.step = StreamStep("one.", true, "two")
+    val d = dispatcher(f)
+    d.accept(pcm(1), Speaker.PARTNER)
+    d.finish()
+    assertEquals(listOf("text:one.:PARTNER", "text:two:PARTNER"), log.filter { it.startsWith("text") })
+  }
+
+  @Test
   fun stopFlushesTheActivePath() = runTest {
     val f = Fakes(log)
     f.segmentsOnFlush = listOf(pcm(5))

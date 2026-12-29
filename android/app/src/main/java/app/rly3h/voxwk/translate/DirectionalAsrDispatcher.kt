@@ -11,8 +11,8 @@ internal interface SegmentPath {
   fun flush(): List<ByteArray>
 }
 
-/** What the streaming recognizer made of one chunk. */
-internal class StreamStep(val text: String, val endpoint: Boolean)
+/** What the streaming recognizer made of one chunk; [rest] is the start of the next turn after an [endpoint]. */
+internal class StreamStep(val text: String, val endpoint: Boolean, val rest: String = "")
 
 /** Nemotron side: one resident stream that decodes the chunks as they arrive. */
 internal interface StreamPath {
@@ -69,8 +69,8 @@ internal class DirectionalAsrDispatcher(
         sink.onPartial(step.text)
         if (step.endpoint) {
           val text = step.text.trim()
-          partial = ""
-          sink.onPartial("")
+          partial = step.rest
+          sink.onPartial(step.rest)
           if (text.isNotEmpty()) sink.onText(text, speaker)
         }
       }

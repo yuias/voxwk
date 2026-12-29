@@ -86,7 +86,7 @@ class SettingsPagesTest {
   fun turnDetectionSummaryCustomEndpointOrPause() {
     val custom = Summary(R.string.settings_summary_custom)
     val base = AppSettings()
-    assertEquals(custom, turnDetectionSummary(base.copy(endpoint = base.endpoint.copy(rule2 = 0.8f))))
+    assertEquals(custom, turnDetectionSummary(base.copy(endpoint = base.endpoint.copy(rule2 = 1.2f))))
     assertEquals(custom, turnDetectionSummary(base.copy(onlineIdleGapMs = 900)))
   }
 

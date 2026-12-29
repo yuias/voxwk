@@ -159,9 +159,12 @@ including Auto, uses Nemotron.
 - **Nemotron 3.5 streaming (`asr_stream`)** is the default. It is multilingual and shows a live partial transcript. It
   reports no language tag. Listen passes `"auto"`. Conversation sets each direction's language (`Language.nemotronCode`,
   such as `ja-JP`; a bare `ja` is not a Nemotron key and falls back to auto) whenever the direction changes, where the
-  stream is reset, because on a device `"auto"` decoded Japanese as Chinese. Turns end on sherpa's endpoint rules
-  (`EndpointParams`: rule1 2.4 s, rule2 1.2 s, rule3 20 s by default), where rule2 (silence after speech) is the main
-  end-of-turn setting.
+  stream is reset, because on a device `"auto"` decoded Japanese as Chinese. `EndpointParams` holds
+  the end-of-turn settings: rule1 2.4 s, rule2 0.8 s (the pause that ends a turn, the main setting), rule3 60 s.
+- **Turns end without a reset.** Every reset of the recognizer loses words at the start of the next turn, so `turn_cut`
+  ends a turn at a pause of rule2 or at sentence-final punctuation and leaves the stream running; the caller gets the
+  finished text plus the start of the next turn (`rest`). The stream itself is reset by sherpa's endpoint rules: after
+  rule2 + 0.4 s of silence, or at rule3. The defaults were chosen with `tools/endpoint-bench`.
 - **Empty endpoints.** An endpoint with an empty transcript is rule1 (trailing silence with no token decoded) and repeats
   about every 2.8 s in silence. Resetting the stream there discarded the head of speech whose first word was not decoded
   yet: on a device, every lost turn head had such an empty endpoint 0.15 to 2.1 s after onset. `should_reset` therefore

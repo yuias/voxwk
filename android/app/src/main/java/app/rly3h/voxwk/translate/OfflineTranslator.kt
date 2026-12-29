@@ -305,8 +305,8 @@ internal class OfflineTranslator(
         withContext(Dispatchers.Main) { cb.onPartial(r.text) }
         if (r.endpoint) {
           val t = r.text.trim()
-          current = ""
-          withContext(Dispatchers.Main) { cb.onPartial("") }
+          current = r.rest
+          withContext(Dispatchers.Main) { cb.onPartial(r.rest) }
           if (t.isNotEmpty()) finalized.trySend(t)
         }
       }
@@ -421,8 +421,8 @@ internal class OfflineTranslator(
         withContext(Dispatchers.Main) { cb.onPartial(r.text, chunk.speaker) }
         if (r.endpoint) {
           val t = r.text.trim()
-          current = ""
-          withContext(Dispatchers.Main) { cb.onPartial("") }
+          current = r.rest
+          withContext(Dispatchers.Main) { cb.onPartial(r.rest, chunk.speaker) }
           if (t.isNotEmpty()) finalized.trySend(DirectedText(t, chunk.speaker))
         }
       }
@@ -482,7 +482,7 @@ internal class OfflineTranslator(
     val stream = object : StreamPath {
       override fun accept(pcm: ByteArray): StreamStep {
         val r = asrStreamAccept(streamPath, pcm, SAMPLE_RATE_16K)
-        return StreamStep(r.text, r.endpoint)
+        return StreamStep(r.text, r.endpoint, r.rest)
       }
 
       override fun reset() = asrStreamReset(streamPath)

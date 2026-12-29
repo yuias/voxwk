@@ -32,20 +32,20 @@ object VadBounds {
 }
 
 /**
- * Endpoint rules for the streaming recognizer (seconds). These map to sherpa's
- * rule1/2/3 and are baked into the recognizer at creation. `rule2` (trailing
- * silence after speech) is the main "end of turn" knob.
+ * Endpoint rules for the streaming recognizer (seconds), baked into the recognizer
+ * at creation. `rule2` (the pause that ends a turn) is the main "end of turn" knob;
+ * the recognizer itself is reset a little later, see `RESET_AFTER_TURN` in asr.rs.
  */
 data class EndpointParams(
   val rule1: Float = 2.4f, // trailing silence before any speech is decoded
-  val rule2: Float = 1.2f, // trailing silence after speech -> ends a turn
-  val rule3: Float = 20.0f, // max utterance length, force-cut
+  val rule2: Float = 0.8f, // pause that ends a turn
+  val rule3: Float = 60.0f, // max utterance length, force-cut
 )
 
 object EndpointBounds {
   val rule1 = 0.5f..5.0f
   val rule2 = 0.3f..3.0f
-  val rule3 = 5.0f..30.0f
+  val rule3 = 5.0f..60.0f
 }
 
 /** Slider bounds for the online engines' idle-gap turn splitter (milliseconds). */
@@ -124,8 +124,10 @@ internal object SettingsKeys {
   const val VAD_MIN_SPEECH = "vadMinSpeechMs"
   const val VAD_MAX_SPEECH = "vadMaxSpeechMs"
   const val EP_RULE1 = "endpointRule1"
-  const val EP_RULE2 = "endpointRule2"
-  const val EP_RULE3 = "endpointRule3"
+  const val EP_RULE2 = "endpointTurnPause"
+  const val EP_RULE3 = "endpointMaxLength"
+  const val EP_RULE2_OLD = "endpointRule2"
+  const val EP_RULE3_OLD = "endpointRule3"
   const val GLASS_ENABLED = "glassEnabled"
   const val GLASS_ADDRESS = "glassAddress"
   const val GLASS_MIC = "glassMic"
@@ -169,8 +171,11 @@ fun parseSettings(prefs: Map<String, Any?>): AppSettings {
     ),
     endpoint = EndpointParams(
       rule1 = prefs[SettingsKeys.EP_RULE1] as? Float ?: ep.rule1,
-      rule2 = prefs[SettingsKeys.EP_RULE2] as? Float ?: ep.rule2,
-      rule3 = prefs[SettingsKeys.EP_RULE3] as? Float ?: ep.rule3,
+      // Every save writes all settings, so the old keys usually hold the old defaults (1.2 and 20), not a choice.
+      rule2 = prefs[SettingsKeys.EP_RULE2] as? Float
+        ?: (prefs[SettingsKeys.EP_RULE2_OLD] as? Float)?.takeIf { it != 1.2f } ?: ep.rule2,
+      rule3 = prefs[SettingsKeys.EP_RULE3] as? Float
+        ?: (prefs[SettingsKeys.EP_RULE3_OLD] as? Float)?.takeIf { it != 20.0f } ?: ep.rule3,
     ),
     glassEnabled = prefs[SettingsKeys.GLASS_ENABLED] as? Boolean ?: false,
     glassAddress = (prefs[SettingsKeys.GLASS_ADDRESS] as? String)?.takeIf { GLASS_ADDRESS.matches(it) },

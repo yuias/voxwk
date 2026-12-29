@@ -28,9 +28,9 @@ The model is the `asr_stream` archive in `android/app/src/main/assets/models.jso
 .venv/bin/python endpoint_bench.py --model <model directory> 2.4,1.2,20 2.4,0.8,20 2.4,1.2,20,auto,0.8
 ```
 
-A configuration is `rule1,rule2,rule3[,language[,gap]]`, in seconds. `gap` is an experiment the app does not have: it
-also ends a turn after that much silence, or at a finished sentence, but keeps the recognizer's state. With
-`--no-punctuation` it uses the silence only. One configuration
+A configuration is `rule1,rule2,rule3[,language[,gap]]`, in seconds, passed to sherpa-onnx. `gap` also ends a turn after
+that much silence, or at a finished sentence, but keeps the recognizer's state. With `--no-punctuation` it uses the
+silence only. The app's rule2 setting is `gap` here, and it passes `gap + 0.4` to sherpa-onnx as rule2. One configuration
 takes about 45 s on an M4 Pro. The turns are written to `out/<configuration>.json`.
 
 | Column | Meaning |
@@ -46,12 +46,13 @@ takes about 45 s on an M4 Pro. The turns are written to `out/<configuration>.jso
 
 | Configuration | turns | `forced%` | `p50s` | `p90s` | `sentence%` | `mid%` | `words%` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `2.4,1.2,20` (app default) | 88 | 42 | 13.9 | 19.4 | 34 | 31 | 88.6 |
+| `2.4,1.2,20` (app default up to 0.1.1) | 88 | 42 | 13.9 | 19.4 | 34 | 31 | 88.6 |
 | `2.4,0.8,20` | 152 | 9 | 4.6 | 14.8 | 33 | 32 | 85.6 |
 | `2.4,1.2,20,auto,0.8` | 307 | 11 | 2.5 | 7.3 | 34 | 29 | 88.6 |
 | `2.4,1.2,20,auto,0.6` | 413 | 8 | 1.8 | 5.3 | 28 | 33 | 88.6 |
-| `2.4,1.2,60,auto,0.8` | 290 | 1 | 2.7 | 7.8 | 35 | 27 | 89.0 |
+| `2.4,1.2,60,auto,0.8` (app default) | 272 | 1 | 2.8 | 8.1 | 33 | 28 | 89.0 |
 | `2.4,1.2,60,auto,0.8` with `--no-punctuation` | 213 | 2 | 3.0 | 10.0 | 32 | 36 | 89.0 |
 
 A lower rule2 ends turns sooner but recognizes fewer words, because every turn end resets the recognizer and the start of
-the next turn suffers. Without any reset `words%` is 90.9.
+the next turn suffers. Without any reset `words%` is 90.9. The rows with a 20 s rule3 and a gap were measured
+before the split skipped periods inside numbers, which makes slightly more turns.

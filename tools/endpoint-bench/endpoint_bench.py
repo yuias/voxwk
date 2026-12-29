@@ -65,7 +65,7 @@ def run_window(job):
         nonlocal done
         ts = rec.timestamps(stream)
         upto = len(ts) if upto is None else upto
-        text = "".join(rec.tokens(stream)[done:upto]).strip()
+        text = "".join(rec.tokens(stream)[done:upto]).lstrip(" ,.?!;:、。，？！").rstrip()
         if text:
             turns.append({"end": start + now, "speech": ts[upto - 1] - ts[done], "forced": forced, "text": text})
         done = upto
@@ -84,8 +84,10 @@ def run_window(job):
             tokens, ts, now = rec.tokens(stream), rec.timestamps(stream), (i + len(chunk)) / RATE
             for k in range(done, len(tokens)):
                 following = ts[k + 1] if k + 1 < len(ts) else decoded
-                sentence_end = tokens[k].strip() in (".", "?", "!", "。", "？", "！")
-                if following - ts[k] >= gap or (punctuation and sentence_end and k + 1 < len(tokens)):
+                word_next = k + 1 < len(tokens) and tokens[k + 1].startswith(" ")
+                piece = tokens[k].strip()
+                sentence_end = piece in ("。", "？", "！") or (piece in (".", "?", "!") and word_next)
+                if following - ts[k] >= gap or (punctuation and sentence_end):
                     close(now, False, k + 1)
         if rec.is_endpoint(stream):
             ts = rec.timestamps(stream)

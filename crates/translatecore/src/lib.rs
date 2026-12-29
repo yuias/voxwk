@@ -114,18 +114,20 @@ pub fn asr_recognize(
     Ok(AsrResult { text, lang })
 }
 
-/// Partial transcript from the streaming recognizer plus whether sherpa detected
-/// an end-of-utterance on this chunk. On `endpoint`, `text` is the finalized
-/// transcript for the segment that just ended and the stream has been reset.
+/// Transcript from the streaming recognizer after one chunk. On `endpoint` a turn
+/// ended: `text` is its final transcript and `rest` the start of the next turn, if
+/// any was decoded already. Otherwise `text` is the partial transcript of the open
+/// turn and `rest` is empty.
 #[derive(uniffi::Record)]
 pub struct AsrStreamResult {
     pub text: String,
     pub endpoint: bool,
+    pub rest: String,
 }
 
 /// Loads the streaming (Nemotron 3.5) recognizer under `model_dir` and creates its
 /// resident stream. `rule1`/`rule2`/`rule3` are the endpoint rules in seconds
-/// (trailing silence before / after decoded speech, and max utterance length);
+/// (trailing silence before speech, the pause that ends a turn, max utterance length);
 /// the recognizer is recreated when they change. `language` is the stream's
 /// decoding language (`"auto"` or empty for automatic detection); changing it
 /// only updates the live stream. Idempotent for equal arguments.
@@ -160,9 +162,9 @@ pub fn asr_stream_accept(
         .chunks_exact(2)
         .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
         .collect();
-    let (text, endpoint) =
+    let (text, endpoint, rest) =
         asr::stream_accept(&model_dir, &samples, sample_rate).map_err(AsrError::Failed)?;
-    Ok(AsrStreamResult { text, endpoint })
+    Ok(AsrStreamResult { text, endpoint, rest })
 }
 
 /// Discards any in-progress utterance in the resident stream (e.g. when the user

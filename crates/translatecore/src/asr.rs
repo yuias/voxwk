@@ -21,6 +21,37 @@ fn should_reset(text_empty: bool, since_loud: u64, since_reset: u64, sample_rate
     !text_empty || since_loud >= 2 * rate || since_reset >= 20 * rate
 }
 
+/// Where the next turn ends within the current stream's tokens, as an exclusive
+/// token index, or `None` while the turn is still open.
+///
+/// A turn ends at a pause of `gap` seconds or at a finished sentence. Neither
+/// resets the recognizer: a reset loses words at the start of the next turn.
+/// Greedy decoding never revises a token, so the text before the cut is final.
+/// `emitted` tokens already belong to earlier turns, and `decoded` is how many
+/// seconds of the stream have been decoded, on the same clock as `timestamps`.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn turn_cut(tokens: &[&[u8]], timestamps: &[f32], emitted: usize, decoded: f32, gap: f32) -> Option<usize> {
+    let sentence_end = |k: usize| match tokens[k].trim_ascii() {
+        // The next piece must start a word, or "3.5" would be split.
+        b"." | b"?" | b"!" => tokens.get(k + 1).is_some_and(|t| t.starts_with(b" ")),
+        t => ["\u{3002}", "\u{ff1f}", "\u{ff01}"].iter().any(|p| t == p.as_bytes()),
+    };
+    (emitted..tokens.len().min(timestamps.len()))
+        .find(|&k| timestamps.get(k + 1).unwrap_or(&decoded) - timestamps[k] >= gap || sentence_end(k))
+        .map(|k| k + 1)
+}
+
+/// The transcript of one turn's tokens. Punctuation decoded only after the pause
+/// that ended the previous turn belongs to that turn, so it is dropped here.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn turn_text(tokens: &[Vec<u8>]) -> String {
+    // Joined as bytes, because a character can span two pieces.
+    String::from_utf8_lossy(&tokens.concat())
+        .trim_start_matches(|c: char| c.is_whitespace() || ",.?!;:\u{3001}\u{3002}\u{ff0c}\u{ff1f}\u{ff01}".contains(c))
+        .trim_end()
+        .to_owned()
+}
+
 #[cfg(target_os = "android")]
 pub fn load(model_dir: &str) -> Result<(), String> {
     imp::load(model_dir)
@@ -65,8 +96,8 @@ pub fn recognize(
 // the recognizer and its single stream are kept resident across chunks. ---
 
 /// Loads/configures the streaming recognizer. The three endpoint rules (trailing
-/// silence in seconds before / after decoded speech, and max utterance length)
-/// are baked into the recognizer at creation, so changing them recreates it.
+/// silence in seconds before any speech, the pause that ends a turn, and max
+/// utterance length) are baked into the recognizer at creation, so changing them recreates it.
 /// `language` is a stream option (not recognizer config), so changing it only
 /// updates the live stream.
 #[cfg(target_os = "android")]
@@ -90,14 +121,15 @@ pub fn stream_unload() {
 pub fn stream_unload() {}
 
 /// Feeds one chunk of mono f32 PCM into the resident stream and decodes whatever
-/// is ready. Returns `(partial_text, is_endpoint)`; on an endpoint the stream is
-/// reset so the returned text is the final transcript for that utterance.
+/// is ready. Returns `(text, is_endpoint, rest)`: at the end of a turn `text` is
+/// its final transcript and `rest` what was already decoded after it; otherwise
+/// `text` is the partial transcript of the open turn and `rest` is empty.
 #[cfg(target_os = "android")]
 pub fn stream_accept(
     model_dir: &str,
     samples: &[f32],
     sample_rate: i32,
-) -> Result<(String, bool), String> {
+) -> Result<(String, bool, String), String> {
     stream_imp::accept(model_dir, samples, sample_rate)
 }
 
@@ -123,7 +155,7 @@ pub fn stream_accept(
     _model_dir: &str,
     _samples: &[f32],
     _sample_rate: i32,
-) -> Result<(String, bool), String> {
+) -> Result<(String, bool, String), String> {
     Err("streaming ASR is only available on Android".to_owned())
 }
 
@@ -627,13 +659,13 @@ mod stream_imp {
     #[derive(Clone, Copy, PartialEq)]
     struct EndpointRules {
         rule1: f32, // min trailing silence before anything is decoded
-        rule2: f32, // min trailing silence after speech (ends a turn)
+        rule2: f32, // pause that ends a turn
         rule3: f32, // max utterance length (force-cut)
     }
 
     impl Default for EndpointRules {
         fn default() -> Self {
-            EndpointRules { rule1: 2.4, rule2: 1.2, rule3: 20.0 }
+            EndpointRules { rule1: 2.4, rule2: 0.8, rule3: 60.0 }
         }
     }
 
@@ -650,12 +682,32 @@ mod stream_imp {
         since_loud: u64,
         /// Samples fed since the stream was last reset.
         since_reset: u64,
+        /// Seconds decoded since the reset; behind `since_reset` by up to one step.
+        decoded: f32,
+        /// Tokens since the reset that earlier turns already returned.
+        emitted: usize,
     }
 
     // 1000/32768 of full scale, on the normalized f32 samples fed to sherpa.
     const LOUD_THRESHOLD: f32 = 1000.0 / 32768.0;
 
+    /// Seconds of audio per decode call. Fixed by the 560 ms export of the model.
+    const DECODE_STEP: f32 = 0.56;
+    /// Extra silence after a turn before the recognizer is reset. A reset right at
+    /// the end of the turn would lose the start of the next one.
+    const RESET_AFTER_TURN: f32 = 0.4;
+
     unsafe impl Send for StreamEngine {}
+
+    impl StreamEngine {
+        /// Resets the stream and everything counted from its start.
+        fn restart(&mut self) {
+            unsafe { SherpaOnnxOnlineStreamReset(self.recognizer, self.stream) };
+            self.since_reset = 0;
+            self.decoded = 0.0;
+            self.emitted = 0;
+        }
+    }
 
     impl Drop for StreamEngine {
         fn drop(&mut self) {
@@ -721,7 +773,7 @@ mod stream_imp {
         cfg.decoding_method = decoding.as_ptr();
         cfg.enable_endpoint = 1;
         cfg.rule1_min_trailing_silence = rules.rule1;
-        cfg.rule2_min_trailing_silence = rules.rule2;
+        cfg.rule2_min_trailing_silence = rules.rule2 + RESET_AFTER_TURN;
         cfg.rule3_min_utterance_length = rules.rule3;
 
         let recognizer = unsafe { SherpaOnnxCreateOnlineRecognizer(&cfg) };
@@ -742,6 +794,8 @@ mod stream_imp {
             stream,
             since_loud: 0,
             since_reset: 0,
+            decoded: 0.0,
+            emitted: 0,
         };
         set_language(engine.stream, language)?;
         Ok(engine)
@@ -815,7 +869,7 @@ mod stream_imp {
         model_dir: &str,
         samples: &[f32],
         sample_rate: i32,
-    ) -> Result<(String, bool), String> {
+    ) -> Result<(String, bool, String), String> {
         let mut guard = engine_cell().lock().map_err(|e| e.to_string())?;
         let engine = ensure_any(&mut guard, model_dir)?;
         let (recognizer, stream) = (engine.recognizer, engine.stream);
@@ -835,51 +889,61 @@ mod stream_imp {
             );
             while SherpaOnnxIsOnlineStreamReady(recognizer, stream) != 0 {
                 SherpaOnnxDecodeOnlineStream(recognizer, stream);
+                engine.decoded += DECODE_STEP;
             }
         }
 
         let res = unsafe { SherpaOnnxGetOnlineStreamResult(recognizer, stream) };
-        let text = if res.is_null() {
-            String::new()
-        } else {
-            let t = unsafe { cstr((*res).text) };
-            unsafe { SherpaOnnxDestroyOnlineRecognizerResult(res) };
-            t
-        };
+        let mut tokens: Vec<Vec<u8>> = Vec::new();
+        let mut timestamps: Vec<f32> = Vec::new();
+        if !res.is_null() {
+            unsafe {
+                let r = &*res;
+                if r.count > 0 && !r.tokens_arr.is_null() && !r.timestamps.is_null() {
+                    let n = r.count as usize;
+                    let pieces = std::slice::from_raw_parts(r.tokens_arr, n);
+                    tokens = pieces.iter().map(|&p| CStr::from_ptr(p).to_bytes().to_vec()).collect();
+                    timestamps = std::slice::from_raw_parts(r.timestamps, n).to_vec();
+                }
+                SherpaOnnxDestroyOnlineRecognizerResult(res);
+            }
+        }
+        let join = |from: usize, to: usize| super::turn_text(&tokens[from..to]);
+        let open = engine.emitted.min(tokens.len());
 
-        let mut is_endpoint = unsafe { SherpaOnnxOnlineStreamIsEndpoint(recognizer, stream) } != 0;
-        if is_endpoint {
-            if super::should_reset(
-                text.is_empty(),
+        if unsafe { SherpaOnnxOnlineStreamIsEndpoint(recognizer, stream) } != 0
+            // A skipped reset is not a turn boundary.
+            && super::should_reset(
+                tokens.is_empty(),
                 engine.since_loud,
                 engine.since_reset,
                 sample_rate as u32,
-            ) {
-                // Reset so the next chunk begins a fresh utterance; the text above
-                // is the finalized transcript for the segment just ended.
-                unsafe { SherpaOnnxOnlineStreamReset(recognizer, stream) };
-                engine.since_reset = 0;
-            } else {
-                // Skipped reset: report no endpoint so the caller does not treat
-                // it as a turn boundary.
-                is_endpoint = false;
-            }
+            )
+        {
+            engine.restart();
+            // Empty when the turn already ended at the pause before this reset.
+            return Ok((join(open, tokens.len()), true, String::new()));
         }
-        Ok((text, is_endpoint))
+        let pieces: Vec<&[u8]> = tokens.iter().map(Vec::as_slice).collect();
+        match super::turn_cut(&pieces, &timestamps, open, engine.decoded, engine.rules.rule2) {
+            Some(cut) => {
+                engine.emitted = cut;
+                Ok((join(open, cut), true, join(cut, tokens.len())))
+            }
+            None => Ok((join(open, tokens.len()), false, String::new())),
+        }
     }
 
     pub fn reset(model_dir: &str) -> Result<(), String> {
         let mut guard = engine_cell().lock().map_err(|e| e.to_string())?;
-        let engine = ensure_any(&mut guard, model_dir)?;
-        unsafe { SherpaOnnxOnlineStreamReset(engine.recognizer, engine.stream) };
-        engine.since_reset = 0;
+        ensure_any(&mut guard, model_dir)?.restart();
         Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::should_reset;
+    use super::{should_reset, turn_cut, turn_text};
 
     const RATE: u32 = 16000;
 
@@ -903,5 +967,41 @@ mod tests {
     fn empty_text_resets_after_20s_even_with_recent_loud() {
         assert!(!should_reset(true, 0, 20 * RATE as u64 - 1, RATE));
         assert!(should_reset(true, 0, 20 * RATE as u64, RATE));
+    }
+
+    /// Cuts with a 0.8 s gap.
+    fn cut(tokens: &[&str], timestamps: &[f32], emitted: usize, decoded: f32) -> Option<usize> {
+        let tokens: Vec<&[u8]> = tokens.iter().map(|t| t.as_bytes()).collect();
+        turn_cut(&tokens, timestamps, emitted, decoded, 0.8)
+    }
+
+    #[test]
+    fn turn_ends_at_a_pause_between_tokens_or_after_the_last() {
+        assert_eq!(cut(&[" a", " b", " c"], &[0.0, 0.25, 1.25], 0, 1.5), Some(2));
+        assert_eq!(cut(&[" a", " b"], &[0.0, 0.25], 0, 1.25), Some(2));
+        assert_eq!(cut(&[" a", " b"], &[0.0, 0.25], 0, 1.0), None);
+    }
+
+    #[test]
+    fn turn_ends_at_a_sentence_but_not_inside_a_number() {
+        assert_eq!(cut(&[" a", ".", " B"], &[0.0, 0.25, 0.5], 0, 0.5), Some(2));
+        assert_eq!(cut(&[" 3", ".", "5"], &[0.0, 0.25, 0.5], 0, 0.5), None);
+        // The next piece is not known yet.
+        assert_eq!(cut(&[" a", "."], &[0.0, 0.25], 0, 0.5), None);
+        assert_eq!(cut(&["\u{3042}", "\u{3002}"], &[0.0, 0.25], 0, 0.5), Some(2));
+    }
+
+    #[test]
+    fn turn_text_joins_split_characters_and_drops_late_punctuation() {
+        let turn = |t: &[&[u8]]| turn_text(&t.iter().map(|b| b.to_vec()).collect::<Vec<_>>());
+        assert_eq!(turn(&[b",", b" and", b" so", b"."]), "and so.");
+        assert_eq!(turn(&[b".", b" "]), "");
+        assert_eq!(turn(&[b"\xe3\x81", b"\x82"]), "\u{3042}");
+    }
+
+    #[test]
+    fn emitted_tokens_do_not_end_a_turn_again() {
+        assert_eq!(cut(&[" a", " b"], &[0.0, 0.25], 2, 5.0), None);
+        assert_eq!(cut(&[" a", " b"], &[0.0, 1.25], 1, 1.5), None);
     }
 }

@@ -38,7 +38,7 @@ class SettingsLogicTest {
         "onlineProvider" to "GEMINI",
         "onlineIdleGapMs" to 2000,
         "vadProbThreshold" to 0.3f,
-        "endpointRule2" to 2.0f,
+        "endpointTurnPause" to 1.2f,
       ),
     )
     assertEquals(Language.FR, s.listenSource)
@@ -52,7 +52,16 @@ class SettingsLogicTest {
     assertEquals(OnlineProvider.GEMINI, s.onlineProvider)
     assertEquals(2000, s.onlineIdleGapMs)
     assertEquals(VadParams(threshold = 0.3f), s.vad)
-    assertEquals(EndpointParams(rule2 = 2.0f), s.endpoint)
+    assertEquals(EndpointParams(rule2 = 1.2f), s.endpoint)
+  }
+
+  @Test
+  fun oldEndpointKeysKeepChoicesButNotOldDefaults() {
+    assertEquals(EndpointParams(), parseSettings(mapOf("endpointRule2" to 1.2f, "endpointRule3" to 20.0f)).endpoint)
+    assertEquals(
+      EndpointParams(rule2 = 2.0f, rule3 = 10.0f),
+      parseSettings(mapOf("endpointRule2" to 2.0f, "endpointRule3" to 10.0f)).endpoint,
+    )
   }
 
   @Test
