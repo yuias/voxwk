@@ -490,8 +490,17 @@ in the Glass's own translation UI (service `03`).
   translation shows a recording indicator and keeps the previous final line.
 - **Coalescing.** Provisional updates less than 250 ms apart are merged (the latest wins, sent on the next call after the
   interval); a final is always sent at once. No rate-limit reply and no flicker were seen at 250 ms.
-- **Display mode.** "Translation only" empties the source of the final only. The provisionals still carry the source, so
-  the partial transcript shows while someone speaks.
+- **Display mode.** "Translation only" sends an empty source in every frame, provisional or final. A partial transcript
+  is then an empty pair, which only keeps the translation UI open. In use, a provisional with an empty translation does not
+  show its source in either mode.
+- **Long turns.** The translation UI cuts off a text that is taller than its area, and service `03` has no scroll command.
+  A turn is therefore sent as several finals of at most 80 half-width columns per text (`ENTRY_COLUMNS`), cut after a
+  space or CJK punctuation where possible. While the translation streams in, each full part goes out as a final and the
+  rest continues as the provisional. When the turn completes, what is left of the source and of the translation is spread
+  over the same number of finals. The limit is an estimate of two lines, not a measurement. It also keeps every update in
+  one GM frame.
+- **Overlapping utterances.** Offline, the partials of the next utterance arrive while the previous turn is still being
+  translated. They are not sent until that turn completes, because they would replace its text and use up its interval.
 - **`showMine`.** With "Show what I say in Conversation" off, the turns and partials of `Speaker.ME` are delegated to the
   screen but not shown on the Glass: they are not stored, so their updates and final show nothing, and they do not count
   toward the coalescing interval. The HUD keeps the partner's last line while I speak. The partner's partial is told
