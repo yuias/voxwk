@@ -40,11 +40,16 @@ fun MainNavigation() {
   val drawerState = rememberDrawerState(DrawerValue.Closed)
   val scope = rememberCoroutineScope()
 
-  // Top-level destinations are roots: replace the stack so Back exits cleanly.
+  // The session screen stays at the bottom of the stack, so Back from any other screen ends there and not outside the app.
   fun navigateTop(key: NavKey) {
-    backStack.clear()
-    backStack.add(key)
+    while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+    if (key != NewSession) backStack.add(key)
     scope.launch { drawerState.close() }
+  }
+
+  // A second tap on the arrow can arrive while its screen is still animating out; NavDisplay fails on an empty stack.
+  fun back() {
+    if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
   }
 
   val current = backStack.lastOrNull()
@@ -60,7 +65,7 @@ fun MainNavigation() {
         )
         HorizontalDivider()
         NavigationDrawerItem(
-          label = { Text(stringResource(R.string.nav_new_session)) },
+          label = { Text(stringResource(R.string.nav_session)) },
           selected = current == NewSession,
           onClick = { navigateTop(NewSession) },
           modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
@@ -82,31 +87,31 @@ fun MainNavigation() {
   ) {
     NavDisplay(
       backStack = backStack,
-      onBack = { backStack.removeLastOrNull() },
+      onBack = ::back,
       entryProvider =
         entryProvider {
           entry<NewSession> {
-            AppBarScaffold(stringResource(R.string.nav_new_session), onMenu = { scope.launch { drawerState.open() } }) {
+            AppBarScaffold(stringResource(R.string.nav_session), onMenu = { scope.launch { drawerState.open() } }) {
               NewSessionScreen(it)
             }
           }
           entry<SessionHistory> {
-            AppBarScaffold(stringResource(R.string.nav_history), onMenu = { scope.launch { drawerState.open() } }) {
+            AppBarScaffold(stringResource(R.string.nav_history), onBack = ::back) {
               SessionHistoryScreen(onOpen = { id -> backStack.add(HistoryDetail(id)) }, modifier = it)
             }
           }
           entry<SettingsKey> {
-            AppBarScaffold(stringResource(R.string.nav_settings), onMenu = { scope.launch { drawerState.open() } }) {
+            AppBarScaffold(stringResource(R.string.nav_settings), onBack = ::back) {
               SettingsScreen(onOpen = { page -> backStack.add(SettingsDetail(page)) }, modifier = it)
             }
           }
           entry<SettingsDetail> { key ->
-            AppBarScaffold(stringResource(key.page.title), onBack = { backStack.removeLastOrNull() }) {
+            AppBarScaffold(stringResource(key.page.title), onBack = ::back) {
               SettingsPageScreen(key.page, it)
             }
           }
           entry<HistoryDetail> { key ->
-            AppBarScaffold(stringResource(R.string.nav_session), onBack = { backStack.removeLastOrNull() }) {
+            AppBarScaffold(stringResource(R.string.nav_session), onBack = ::back) {
               HistoryDetailScreen(key.id, it)
             }
           }
