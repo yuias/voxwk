@@ -229,4 +229,81 @@ class GlassDisplayCallbacksTest {
     playTurn(cb, Speaker.ME)
     assertEquals(Shown("good morning", "おはよう", true), display.shown.last())
   }
+
+  @Test
+  fun translationOnlyNeverCarriesTheSource() {
+    val cb = callbacks(GlassDisplayMode.TRANSLATION_ONLY)
+    cb.onPartial("good mor")
+    now = 300
+    playTurn(cb, null)
+    assertEquals(
+      listOf(Shown("", "", false), Shown("", "", false), Shown("", "おはよう", false), Shown("", "おはよう", true)),
+      display.shown,
+    )
+  }
+
+  @Test
+  fun partialOfTheNextUtteranceDoesNotReplaceATranslationInProgress() {
+    val cb = callbacks()
+    cb.onTurnStart(turn(1, "good morning"))
+    now = 300
+    cb.onTurnUpdate(1, translation = "おは")
+    now = 600
+    cb.onPartial("next")
+    assertEquals(Shown("good morning", "おは", false), display.shown.last())
+  }
+
+  @Test
+  fun longTranslationMovesOnAsItStreams() {
+    val cb = callbacks(GlassDisplayMode.TRANSLATION_ONLY)
+    val first = "あ".repeat(29) + "。"
+    cb.onTurnStart(turn(1))
+    now = 300
+    cb.onTurnUpdate(1, translation = first + "い".repeat(11))
+    now = 600
+    cb.onTurnUpdate(1, translation = first + "い".repeat(12))
+    cb.onTurnComplete(1)
+    assertEquals(
+      listOf(
+        Shown("", "", false),
+        Shown("", first, true),
+        Shown("", "い".repeat(12), false),
+        Shown("", "い".repeat(12), true),
+      ),
+      display.shown,
+    )
+  }
+
+  @Test
+  fun textThatFillsOneEntryIsNotSplit() {
+    val cb = callbacks(GlassDisplayMode.TRANSLATION_ONLY)
+    cb.onTurnStart(turn(1))
+    cb.onTurnUpdate(1, translation = "あ".repeat(40))
+    cb.onTurnComplete(1)
+    assertEquals(listOf("あ".repeat(40)), display.shown.filter { it.final }.map { it.translation })
+  }
+
+  @Test
+  fun textWithoutABreakIsCutAtTheLimit() {
+    val cb = callbacks(GlassDisplayMode.TRANSLATION_ONLY)
+    cb.onTurnStart(turn(1))
+    cb.onTurnUpdate(1, translation = "あ".repeat(41))
+    cb.onTurnComplete(1)
+    assertEquals(listOf("あ".repeat(40), "あ"), display.shown.filter { it.final }.map { it.translation })
+  }
+
+  @Test
+  fun longSourceIsSpreadOverTheEntriesOfItsTranslation() {
+    val cb = callbacks()
+    cb.onTurnStart(turn(1, "a".repeat(49) + " " + "b".repeat(50)))
+    cb.onTurnUpdate(1, translation = "あ".repeat(14) + "。" + "い".repeat(15))
+    cb.onTurnComplete(1)
+    assertEquals(
+      listOf(
+        Shown("a".repeat(49), "あ".repeat(14) + "。", true),
+        Shown("b".repeat(50), "い".repeat(15), true),
+      ),
+      display.shown.filter { it.final },
+    )
+  }
 }

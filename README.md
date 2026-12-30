@@ -192,8 +192,8 @@ described above.
 
 **Display**
 
-- **Source and translation**, or **Translation only**. Translation only still shows the source while someone is
-  speaking; the final line is the translation only.
+- **Source and translation**, or **Translation only**.
+- A long translation is shown in parts of about two lines, which move on as it is translated.
 - The Glass display is closed after 15 seconds without updates so that the Glass can dim. The next translation opens it
   again.
 
